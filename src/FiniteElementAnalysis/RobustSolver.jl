@@ -409,7 +409,7 @@ function solve_with_krylov(K, f, method, config, matrix_props)
             # Last resort: direct solver if matrix is small enough
             if n < 100000
                 @warn "Attempting direct solve as last resort..."
-                u = K \ f
+                u = first(solve_direct(K, f))
                 success = true
                 # Create dummy stats for consistency
                 stats = (solved = true, niter = 1, residual = [0.0])
@@ -591,8 +591,8 @@ function solve_system_robust(
     u = zeros(size(f))
     solve_time = @elapsed begin
         if method == :direct
-            config.verbose && println("\nUsing direct solver (backslash)")
-            u = K \ f
+            (u, direct_method) = solve_direct(K, f)
+            config.verbose && println("\nUsing direct solver: $direct_method")
 
         else
             # Use Krylov iterative solver with enhanced monitoring
@@ -706,8 +706,8 @@ function solve_system_robust_simp(
     u = zeros(size(f))
     solve_time = @elapsed begin
         if method == :direct
-            config.verbose && println("\nUsing direct solver (backslash)")
-            u = K \ f
+            (u, direct_method) = solve_direct(K, f)
+            config.verbose && println("\nUsing direct solver: $direct_method")
 
         else
             # Use Krylov iterative solver with enhanced monitoring

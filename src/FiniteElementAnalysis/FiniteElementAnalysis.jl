@@ -558,6 +558,45 @@ function calculate_stresses(u, dh, cellvalues, λ, μ)
     return stress_field, max_von_mises, max_vm_cell_id
 end
 
+# Largest relative difference max|K - Kᵀ| / max|K| for which K counts as symmetric. The assembly and the constraints
+# leave about 1e-16, so the bound separates round-off from a matrix that is not symmetric.
+const SYMMETRY_TOLERANCE = 1e-10
+
+"""
+    solve_direct(K::SparseMatrixCSC, f) -> (u, method)
+
+Solution of K u = f with a direct solver. A stiffness matrix is symmetric, but the assembly leaves round-off between
+K and Kᵀ, so `K \\ f` takes the LU factorization. The Cholesky factorization of a symmetric positive definite matrix
+stores one triangular factor instead of two, so it needs less memory and time.
+1. The relative difference between K and Kᵀ, max|K - Kᵀ| / max|K|.
+2. When it is at most SYMMETRY_TOLERANCE: the Cholesky factorization of the upper triangle of K (`Symmetric(K)`).
+3. When K is not symmetric, or when the Cholesky factorization fails because K is not positive definite: the LU
+   factorization (`K \\ f`).
+
+# Arguments
+- `K::SparseMatrixCSC`: system matrix with the constraints applied
+- `f`: right-hand side
+
+# Returns
+- `u`: solution
+- `method`: `:cholesky` or `:lu`
+"""
+function solve_direct(K::SparseMatrixCSC, f)
+    # 1. Relative difference between K and Kᵀ
+    largest = maximum(abs, nonzeros(K); init = 0.0)
+    difference = maximum(abs, nonzeros(K - copy(transpose(K))); init = 0.0)
+    asymmetry = largest > 0 ? difference / largest : 0.0
+
+    # 2. Cholesky factorization of a symmetric matrix
+    if asymmetry <= SYMMETRY_TOLERANCE
+        factor = cholesky(Symmetric(K); check = false)
+        issuccess(factor) && return factor \ f, :cholesky
+    end
+
+    # 3. LU factorization
+    return K \ f, :lu
+end
+
 """
     solve_system(K, f, dh, cellvalues, λ, μ, constraints...)
 
@@ -593,8 +632,9 @@ function solve_system(K, f, dh, cellvalues, λ, μ, constraints...)
 
     println("Solving linear system...")
 
-    # Solve
-    u = K \ f  # Implicit method using backslash operator
+    # Solve: the Cholesky factorization for a symmetric positive definite matrix, the LU factorization otherwise
+    (u, method) = solve_direct(K, f)
+    println("Direct solver: $method")
 
     # Calculate deformation energy: U = 0.5 * u^T * K * u
     deformation_energy = 0.5 * dot(u, K * u)
@@ -902,8 +942,9 @@ function solve_system_simp(
 
     println("Solving linear system...")
 
-    # Solve
-    u = K \ f  # Implicit method using backslash operator
+    # Solve: the Cholesky factorization for a symmetric positive definite matrix, the LU factorization otherwise
+    (u, method) = solve_direct(K, f)
+    println("Direct solver: $method")
 
     # Calculate deformation energy: U = 0.5 * u^T * K * u
     deformation_energy = 0.5 * dot(u, K * u)
