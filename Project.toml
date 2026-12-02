@@ -1,7 +1,7 @@
 name = "TopOptEval"
 uuid = "a1c6ecdb-f85d-4279-9a86-dab2dc72b3d9"
 authors = ["jezekon <78500480+jezekon@users.noreply.github.com>"]
-version = "0.1.0"
+version = "0.2.0"
 
 [deps]
 Ferrite = "c061ca5d-56c9-439f-9c0e-210fe06d3992"
